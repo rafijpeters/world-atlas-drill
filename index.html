@@ -145,12 +145,47 @@ input#answer{flex:1 1 180px;min-width:0;min-height:44px;font:500 17px var(--f-bo
   .title{font-size:26px}.dk{min-width:64px;padding:7px 6px 6px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .tools button{width:40px;height:40px}
 }
+
+/* quiz + flags */
+[hidden]{display:none!important}
+.cardtop{flex-wrap:wrap}
+.eyebrow{min-width:0}
+.pills{display:flex;gap:6px;flex:none;flex-wrap:wrap}
+.card.tall{min-height:214px}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.opt{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 12px;border-radius:12px;border:1px solid var(--edge);background:var(--panel-2);color:var(--fg);cursor:pointer;text-align:left;min-width:0;
+  font:600 18px var(--f-ui);letter-spacing:.05em;text-transform:uppercase}
+.opt .k{flex:none;width:22px;height:22px;border-radius:6px;background:var(--ocean);color:var(--muted);display:grid;place-items:center;font:600 12px var(--f-body);letter-spacing:0}
+.opt .t{min-width:0;overflow-wrap:anywhere}
+.opt.right{border-color:var(--good);background:#46e07f22;color:var(--good)}
+.opt.wrong{border-color:var(--bad);background:#ff4d4222;color:var(--bad);opacity:.7}
+.opt[disabled]{cursor:default}
+.stage{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding-left:var(--gut);padding-right:var(--gutr);
+  background:radial-gradient(ellipse at 50% 35%,var(--ocean-hi),var(--ocean) 75%)}
+.stage-in{display:flex;align-items:center;justify-content:center}
+.flag{display:block;aspect-ratio:4/3;object-fit:contain;border-radius:8px;box-shadow:0 14px 44px #000b;background:#ffffff14;-webkit-user-drag:none;user-select:none}
+.flag.single{width:var(--fw,360px)}
+.fgrid{display:grid;grid-template-columns:repeat(2,var(--fw,200px));gap:14px}
+.fopt{padding:0;border:3px solid transparent;border-radius:12px;background:none;cursor:pointer;line-height:0}
+.fopt .flag{width:100%}
+.fopt:focus-visible{outline:2px solid var(--brass);outline-offset:3px}
+.fopt.right{border-color:var(--good)}
+.fopt.wrong{border-color:var(--bad);opacity:.55}
+.fopt[disabled]{cursor:default}
+@media (max-width:640px){
+  .dock{gap:2px;padding:5px;width:100%;max-width:440px}
+  .dk{flex:1 1 0;min-width:0;padding:7px 2px 6px;font-size:11px;letter-spacing:.03em}
+  .dk svg{width:24px;height:24px}
+  .badge{right:2px}
+  .opt{font-size:16px;padding:6px 10px}
+}
 </style>
 </head>
 <body>
 
 <div class="app">
   <div class="mapwrap" id="mapwrap"><svg id="map" role="img" aria-label="Map"></svg></div>
+  <div class="stage" id="stage" hidden><div class="stage-in" id="stageIn"></div></div>
   <header class="hud"><nav class="conts" id="regions" aria-label="Region"></nav></header>
   <div class="tools">
     <button id="zin" aria-label="Zoom in">+</button>
@@ -165,6 +200,8 @@ input#answer{flex:1 1 180px;min-width:0;min-height:44px;font:500 17px var(--f-bo
       <button class="dk" data-mode="study" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Study</button>
       <button class="dk" data-mode="find" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>Find it</button>
       <button class="dk" data-mode="name" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 6h14M12 6v12M9 18h6"/></svg>Name it</button>
+      <button class="dk" data-mode="quiz" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".8"/><circle cx="4.5" cy="12" r=".8"/><circle cx="4.5" cy="18" r=".8"/></svg>Quiz</button>
+      <button class="dk" data-mode="flags" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h12l-2.5 4L17 12H5"/></svg>Flags</button>
       <button class="dk" id="auditBtn" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Audit<span class="badge" id="badge" hidden></span></button>
     </nav>
   </div>
@@ -218,21 +255,23 @@ try{
 
 // ---------- progress + audit log ----------
 const LS_KEY="atlasdrill.v1";
-let prog = {}, log = [], saveMode="none";
+let prog = {}, fprog = {}, log = [], saveMode="none";
+// fprog = same shape as prog, for the flags game (kept separate: a different skill)
 // prog[id] = {b: right-first-time streak, r: total right, w: total misses, wf/wn: misses by mode, t: last touched, lm: last missed, x: {mistakenId: count}}
 // log = [[id, time, "f"|"n", guess], ...] newest first, capped at 300
-try{ const o=JSON.parse(localStorage.getItem(LS_KEY)||"{}"); prog=o.c||{}; log=o.l||[]; }catch(e){}
+try{ const o=JSON.parse(localStorage.getItem(LS_KEY)||"{}"); prog=o.c||{}; log=o.l||[]; fprog=o.f||{}; }catch(e){}
 try{ localStorage.setItem(LS_KEY+".t","1"); saveMode="local"; }catch(e){}
 try{ navigator.storage?.persist?.(); }catch(e){}
-function lsWrite(){ try{ localStorage.setItem(LS_KEY, JSON.stringify({c:prog,l:log})); }catch(e){} }
+function lsWrite(){ try{ localStorage.setItem(LS_KEY, JSON.stringify({c:prog,l:log,f:fprog})); }catch(e){} }
 function scheduleSave(){
   lsWrite();
 }
-const blank = ()=>({b:0,r:0,w:0,wf:0,wn:0,t:0,lm:0,x:{}});
-const rec = id => Object.assign(blank(), prog[id]||{});
-const status = id => { const p=prog[id]; if(!p) return "new"; return (p.b||0)>=3?"mastered":"learning"; };
-const troubleIds = ()=>Object.keys(prog).filter(id=>C[id] && (prog[id].w||0)>=TROUBLE_MIN)
-  .sort((a,b)=>(prog[b].w-prog[a].w) || ((prog[b].lm||0)-(prog[a].lm||0)));
+const blank = ()=>({b:0,r:0,w:0,wf:0,wn:0,wq:0,t:0,lm:0,x:{}});
+const store = ()=> state.mode==="flags" ? fprog : prog; // which progress the current mode reads and writes
+const rec = (id,st=store()) => Object.assign(blank(), st[id]||{});
+const status = (id,st=store()) => { const p=st[id]; if(!p) return "new"; return (p.b||0)>=3?"mastered":"learning"; };
+const troubleIds = (st=store())=>Object.keys(st).filter(id=>C[id] && (st[id].w||0)>=TROUBLE_MIN)
+  .sort((a,b)=>(st[b].w-st[a].w) || ((st[b].lm||0)-(st[a].lm||0)));
 function ago(t){ if(!t) return "never"; const s=(Date.now()-t)/1000;
   if(s<90) return "just now"; if(s<5400) return Math.round(s/60)+" min ago"; if(s<129600) return Math.round(s/3600)+" h ago";
   if(s<2592000) return Math.round(s/86400)+" d ago"; return new Date(t).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"}); }
@@ -252,6 +291,7 @@ function anchorLonLat(id){
 }
 const anchors = {}; for(const id of ids) anchors[id]=anchorLonLat(id);
 for(const id in EXTRA_POINTS) anchors[id]=EXTRA_POINTS[id];
+for(const id in C){ if(C[id].a) anchors[id]=C[id].a; } // most-interior point of the main landmass, computed at build time
 anchors["643"]=[42,57]; // keep Russia's label on the Europe map
 
 const gZoom = svg.append("g"), gGrat = gZoom.append("g"), gLand = gZoom.append("g"), gMark = gZoom.append("g"), gLab = gZoom.append("g");
@@ -259,7 +299,7 @@ let W=0,H=0, proj, pathGen, kNow=1, areaPx={}, micro=new Set(), centers={}, labe
 const zoom = d3.zoom().scaleExtent([1,60]).on("zoom", e=>{ gZoom.attr("transform", e.transform); kNow=e.transform.k; restyleForZoom(); });
 svg.call(zoom).on("dblclick.zoom", null);
 
-const state = { region: pick("region","wd"), mode:"study", labels: pick("labels","unlearned"), scope:"all", session:null, sel:null };
+const state = { region: pick("region","wd"), mode:"study", labels: pick("labels","unlearned"), scope:"all", session:null, sel:null, fdir: pick("fdir","a"), auditTab:"map" };
 if(!REG[state.region]) state.region="wd";
 function pick(k,d){ try{ return localStorage.getItem("atlasdrill."+k) || d }catch(e){ return d } }
 function keep(k,v){ try{ localStorage.setItem("atlasdrill."+k,v) }catch(e){} }
@@ -284,7 +324,7 @@ function draw(){
     if(!inRegion(id)) continue;
     centers[id]=proj(anchors[id]);
     areaPx[id] = byId[id] ? pathGen.area({type:"FeatureCollection",features:byId[id]}) : 0;
-    if(areaPx[id] < 70) micro.add(id);
+    if(areaPx[id] < 160) micro.add(id);
   }
   gMark.selectAll("circle").data([...micro],d=>d).join("circle").attr("class","m").attr("data-id",d=>d)
     .attr("cx",d=>centers[d][0]).attr("cy",d=>centers[d][1]);
@@ -296,28 +336,40 @@ function draw(){
 function restyleForZoom(){
   const k=kNow, isWorld=state.region==="wd";
   gMark.selectAll("circle").attr("r", 6.5/k).attr("display", id=> areaPx[id]*k*k>260 ? "none" : null);
-  const show = labelSet(), boxes=[], vis=new Set(), fsOf={};
+  const show = labelSet(), boxes=[], vis=new Set(), fsOf={}, place={};
   const sess = state.session?.revealLabel;
   const pri = [sess, state.sel].filter(id=>id && centers[id]);
+  const rings=[]; for(const id of micro){ if(areaPx[id]*k*k<=260) rings.push([centers[id][0]*k-6.5, centers[id][1]*k-6.5, 13, 13]); } // ring markers take up space too, but only a real overlap counts
+  const hit=(bx,by,w,h)=>boxes.some(b=>bx<b[0]+b[2]+3 && bx+w+3>b[0] && by<b[1]+b[3]+1 && by+h+1>b[1]) || rings.some(r=>bx+2<r[0]+r[2] && bx+w-2>r[0] && by+2<r[1]+r[3] && by+h-2>r[1]);
   for(const id of [...pri,...labelOrder]){
     if(vis.has(id)||!show.has(id)) continue;
     const a=areaPx[id]*k*k, isM=micro.has(id), forced=pri.includes(id);
-    const okSize = a>(isWorld?900:380) || (isM && (!isWorld || k>=3)) || (!isM && k>=3);
+    const okSize = isWorld ? (a>900 || k>=3) : true; // regional views try every country; collisions decide
     if(!okSize && !forced) continue;
-    const fs=(a>25000?15:13), w=C[id].n.length*fs*0.56, h=fs*1.15;
+    const fs=(a>25000?15:a>2500?13:11.5), w=C[id].n.length*fs*0.64+4, h=fs*1.15;
     const x=centers[id][0]*k, y=centers[id][1]*k;
-    const bx = isM ? x+10 : x-w/2, by=y-h/2;
-    if(!forced && boxes.some(b=>bx<b[0]+b[2]+3 && bx+w+3>b[0] && by<b[1]+b[3]+1 && by+h+1>b[1])) continue;
-    boxes.push([bx,by,w,h]); vis.add(id); fsOf[id]=fs;
+    // a tiny country can put its label right, left, above or below its ring, whichever is free
+    const cands = isM ? [[10,0,"start",x+10,y-h/2],[-10,0,"end",x-10-w,y-h/2],[0,-(h/2+9),"middle",x-w/2,y-h-9],[0,h/2+9,"middle",x-w/2,y+9]]
+                      : shifts(a,w,h).map(([dx,dy])=>[dx,dy,"middle",x+dx-w/2,y+dy-h/2]); // a larger country may nudge its label inside its own borders
+    let pick=null;
+    for(const c of cands){ if(!hit(c[3],c[4],w,h)){ pick=c; break; } }
+    if(!pick && forced) pick=cands[0];
+    if(!pick) continue;
+    boxes.push([pick[3],pick[4],w,h]); vis.add(id); fsOf[id]=fs; place[id]=pick;
   }
   gLab.selectAll("text").each(function(id){
-    const el=d3.select(this), v=vis.has(id), isM=micro.has(id);
+    const el=d3.select(this), v=vis.has(id);
     el.attr("display", v?null:"none");
     if(!v) return;
+    const c=place[id];
     el.attr("font-size",fsOf[id]/k).attr("stroke-width",3.4/k)
-      .attr("x", centers[id][0] + (isM? 10/k : 0)).attr("y", centers[id][1])
-      .style("text-anchor", isM?"start":"middle");
+      .attr("x", centers[id][0] + c[0]/k).attr("y", centers[id][1] + c[1]/k)
+      .style("text-anchor", c[2]);
   });
+}
+function shifts(a,w,h){
+  const room=Math.sqrt(a)/2*0.8, all=[[0,0],[0,-h*1.1],[0,h*1.1],[-w*.5,0],[w*.5,0],[-w*.5,-h*1.1],[w*.5,-h*1.1],[-w*.5,h*1.1],[w*.5,h*1.1]];
+  return all.filter(c=>(c[0]===0&&c[1]===0)||(a>2500&&Math.abs(c[0])<=room&&Math.abs(c[1])<=room));
 }
 function labelSet(){
   const s=new Set();
@@ -332,7 +384,7 @@ function applyClasses(){
   const cls = id=>{
     let c = inRegion(id)?"in":"ctx";
     if(marks[id]) c+=" "+marks[id];
-    if(state.mode==="name" && t===id && !marks[id]) c+=" target";
+    if((state.mode==="name"||state.mode==="quiz") && t===id && !marks[id]) c+=" target";
     if(state.mode==="study" && state.sel===id) c+=" sel";
     return c;
   };
@@ -376,44 +428,48 @@ const nameOf = id => C[id]?.n || (byId[id]?.[0]?.properties.name) || String(id).
 
 // ---------- quiz engine ----------
 function regionIds(){ return Object.keys(C).filter(inRegion); }
-function scopeIds(sc){
+function scopeIds(sc, st=store()){
   const base=regionIds();
-  if(sc==="weak") return base.filter(id=>(prog[id]?.w||0)>0 && (prog[id].b||0)<3);
-  if(sc==="trouble") return base.filter(id=>(prog[id]?.w||0)>=TROUBLE_MIN);
+  if(sc==="weak") return base.filter(id=>(st[id]?.w||0)>0 && (st[id].b||0)<3);
+  if(sc==="trouble") return base.filter(id=>(st[id]?.w||0)>=TROUBLE_MIN);
   return base;
 }
 function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]} return a; }
 function startSession(){
+  if(state.mode==="flags" && !FL) return;
   let pool = scopeIds(state.scope);
   if(!pool.length && state.scope!=="all"){ toast("None in "+state.scope+" here, drilling everything","good"); state.scope="all"; pool=scopeIds("all"); }
   pool = shuffle(pool).sort((a,b)=>rec(a).b-rec(b).b);
-  state.session={queue:pool, total:pool.length, firstTry:0, answered:0, misses:[], marks:{}, tries:0, current:null, retry:new Set(), locked:false, lastGuess:null, revealLabel:null};
+  state.session={queue:pool, total:pool.length, firstTry:0, answered:0, misses:[], marks:{}, tries:0, current:null, retry:new Set(), locked:false, lastGuess:null, revealLabel:null, optState:{}, opts:[]};
   next();
 }
 function next(){
-  const s=state.session; s.marks={}; s.tries=0; s.revealLabel=null; s.locked=false; s.lastGuess=null;
+  const s=state.session; s.marks={}; s.tries=0; s.revealLabel=null; s.locked=false; s.lastGuess=null; s.optState={}; s.opts=[];
   if(!s.queue.length){ s.done=true; s.current=null; applyClasses(); restyleForZoom(); render(); return; }
   s.current=s.queue.shift();
+  if(isMC()) s.opts=mcOptions(s.current);
   applyClasses(); restyleForZoom(); render();
-  if(state.mode==="name" && (micro.has(s.current)||areaPx[s.current]<900)) zoomTo(s.current,8); // only small targets need a closer look
-  else zoomOut(400);
+  if((state.mode==="name"||state.mode==="quiz") && (micro.has(s.current)||areaPx[s.current]<900)) zoomTo(s.current,8); // only small targets need a closer look
+  else if(state.mode!=="flags") zoomOut(400);
 }
+// Multiple choice (Quiz, Flags a/b) can lift a country to 2 of the 3 mastery steps; Find it, Name it and typing take it the rest of the way.
+const isMC = ()=> state.mode==="quiz" || (state.mode==="flags" && state.fdir!=="t");
 function grade(ok){
-  const s=state.session, id=s.current, p=rec(id); p.x={...p.x};
-  const isRetry = s.retry.has(id);
-  if(ok && s.tries===0 && !isRetry){ p.b=Math.min(5,p.b+1); p.r++; s.firstTry++; }
+  const st=store(), fl=state.mode==="flags", s=state.session, id=s.current, p=rec(id,st); p.x={...p.x};
+  const isRetry = s.retry.has(id), cap = isMC()?2:5;
+  if(ok && s.tries===0 && !isRetry){ if(p.b<cap) p.b++; p.r++; s.firstTry++; }
   else if(!ok || s.tries>0){
     if(!isRetry){ // one miss per question, however many wrong clicks it took
       p.b=0; p.w++; p.lm=Date.now();
-      if(state.mode==="find") p.wf++; else p.wn++;
+      if(!fl){ if(state.mode==="find") p.wf++; else if(state.mode==="name") p.wn++; else p.wq=(p.wq||0)+1; }
       const g=s.lastGuess;
       if(g && !String(g).startsWith("~")){ p.x[g]=(p.x[g]||0)+1; const top=Object.entries(p.x).sort((a,b)=>b[1]-a[1]).slice(0,6); p.x=Object.fromEntries(top); }
-      log.unshift([id, p.lm, state.mode==="find"?"f":"n", g||""]); if(log.length>300) log.length=300;
+      if(!fl){ log.unshift([id, p.lm, {find:"f",name:"n",quiz:"q"}[state.mode], g||""]); if(log.length>300) log.length=300; }
       s.misses.push(id);
     }
     s.retry.add(id); s.queue.splice(Math.min(4,s.queue.length),0,id);
   }
-  p.t=Date.now(); prog[id]=p; if(!isRetry) s.answered++;
+  p.t=Date.now(); st[id]=p; if(!isRetry) s.answered++;
   scheduleSave(); renderRegions();
 }
 function onMapClick(id){
@@ -438,7 +494,7 @@ function reveal(){
   const s=state.session; s.locked=true; s.marks={[s.current]:"reveal"}; s.revealLabel=s.current;
   if(s.tries===0) s.tries=1;
   const id=s.current;
-  grade(false); applyClasses(); restyleForZoom(); zoomTo(id, 5); render(true);
+  grade(false); applyClasses(); restyleForZoom(); if(state.mode!=="flags") zoomTo(id, 5); render(true);
   // show where it is for a moment, then return to the region view on its own
   setTimeout(()=>{ if(state.session===s && s.current===id && s.locked) zoomOut(); }, 2200);
 }
@@ -460,6 +516,38 @@ function correctName(extra){
   const s=state.session; s.marks={[s.current]:"hit"}; s.revealLabel=s.current; grade(true); applyClasses(); restyleForZoom(); s.locked=true;
   toast("Correct"+extra,"good"); zoomOut(); setTimeout(next, extra?1400:800);
 }
+// ---------- flags data + multiple choice ----------
+let FL=null, flagsErr=false; const flagSrcCache={};
+async function loadFlags(){
+  if(FL) return FL;
+  try{ FL = await fetch("flags.json").then(r=>{ if(!r.ok) throw new Error("flags"); return r.json(); }); flagsErr=false; }
+  catch(e){ FL=null; flagsErr=true; }
+  return FL;
+}
+const flagSrc = id => flagSrcCache[id] ||= "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(FL.flags[id]);
+function flagImg(id,cls){ return el("img",{className:"flag "+(cls||""),alt:"",draggable:false,src:flagSrc(id)}); }
+// three wrong answers: countries you have mixed this one up with, then look-alike flags (flags only), then the same continent
+function mcOptions(id){
+  const out=[], add=x=>{ if(x && x!==id && C[x] && !out.includes(x) && out.length<3) out.push(x); };
+  Object.entries(rec(id).x||{}).sort((a,b)=>b[1]-a[1]).map(e=>e[0]).filter(x=>C[x]).slice(0,2).forEach(add);
+  if(state.mode==="flags") shuffle([...(FL?.sim?.[id]||[])]).slice(0,2).forEach(add);
+  shuffle(Object.keys(C).filter(k=>C[k].r===C[id].r)).forEach(add);
+  shuffle(Object.keys(C)).forEach(add);
+  return shuffle([id,...out]);
+}
+function answerMC(opt){
+  const s=state.session; if(!s||s.done||s.locked||s.optState[opt]) return;
+  if(opt===s.current){
+    s.optState[opt]="right"; s.marks[opt]="hit"; s.revealLabel=opt; applyClasses(); restyleForZoom(); grade(true);
+    toast(s.tries? "Got it: "+C[opt].n : "Correct", "good"); s.locked=true; render(); zoomOut();
+    setTimeout(()=>{ if(state.session===s && s.current===opt) next(); }, s.tries?1100:800);
+  } else {
+    s.tries++; s.lastGuess=opt; s.optState[opt]="wrong";
+    toast(state.mode==="flags" && state.fdir==="b" ? "That's the flag of "+C[opt].n : "Not quite", "bad");
+    if(s.tries>=2) reveal(); else render();
+  }
+}
+function cycleFdir(){ state.fdir={a:"b",b:"t",t:"a"}[state.fdir]; keep("fdir",state.fdir); startSession(); }
 function cycleScope(){
   const order=["all","weak","trouble"], cur=order.indexOf(state.scope);
   for(let i=1;i<=3;i++){ const sc=order[(cur+i)%3]; if(sc==="all"||scopeIds(sc).length){ state.scope=sc; break; } }
@@ -476,7 +564,7 @@ function renderRegions(){
     b.style.setProperty("--col",`var(--c-${r})`); b.style.setProperty("--p",(m/list.length*100)+"%");
     nav.append(b);
   }
-  const n=troubleIds().length, badge=$("#badge"); badge.textContent=n; badge.hidden=!n;
+  const n=troubleIds(prog).length+troubleIds(fprog).length, badge=$("#badge"); badge.textContent=n; badge.hidden=!n;
 }
 function selectRegion(r){
   state.region=r; keep("region",r); state.sel=null; draw();
@@ -492,10 +580,57 @@ function scopePill(){
   const n=scopeIds(state.scope).length, nm={all:"All",weak:"Weak",trouble:"Trouble"}[state.scope];
   return el("button",{className:"pill",title:"Switch between all countries, weak spots and your trouble list",on:{click:cycleScope}}, `${nm} · ${n}`);
 }
+const MODE_NAME={find:"Find it",name:"Name it",quiz:"Quiz",flags:"Flags"};
+const FDIR_NAME={a:"Flag → Name",b:"Name → Flag",t:"Type it"};
+function pills(){
+  const g=el("div",{className:"pills"});
+  if(state.mode==="flags") g.append(el("button",{className:"pill",title:"Change the flag question",on:{click:cycleFdir}},FDIR_NAME[state.fdir]));
+  g.append(scopePill()); return g;
+}
+function nextRow(){ const r=el("div",{className:"row"}, el("button",{className:"btn primary",id:"nextBtn",on:{click:next}},"Next")); setTimeout(()=>$("#nextBtn")?.focus(),0); return r; }
+function typeForm(s,placeholder){
+  const inp=el("input",{id:"answer",type:"text",autocomplete:"off",autocapitalize:"words",spellcheck:false,placeholder,enterKeyHint:"go"});
+  const f=el("form",{className:"row",on:{submit:e=>{e.preventDefault(); if(!s.locked) checkName(inp.value);}}}, inp,
+    el("button",{className:"btn primary",type:"submit"},"Check"), el("button",{className:"btn",type:"button",on:{click:reveal}},"Show me"));
+  setTimeout(()=>inp.focus({preventScroll:true}),0); return f;
+}
+function optionsGrid(s){
+  const g=el("div",{className:"opts"});
+  s.opts.forEach((id,i)=>{ const st=s.optState[id]||""; g.append(el("button",{className:"opt "+st,disabled:st==="wrong"||s.locked,on:{click:()=>answerMC(id)}}, el("span",{className:"k"},String(i+1)), el("span",{className:"t"},C[id].n))); });
+  return g;
+}
+function layoutStage(){
+  const st=$("#stage"); if(st.hidden) return;
+  const pt=70, pb=$("#bottom").offsetHeight+14;
+  st.style.paddingTop=pt+"px"; st.style.paddingBottom=pb+"px";
+  const aw=st.clientWidth-40, ah=st.clientHeight-pt-pb, s=state.session;
+  const grid=state.fdir==="b" && s && !s.done;
+  const w = grid ? Math.min((aw-14)/2, (ah-14)/2*4/3, 300) : Math.min(aw, 460, ah*4/3);
+  st.style.setProperty("--fw", Math.max(90,w)+"px");
+}
+function renderStage(){
+  const st=$("#stage"), box=$("#stageIn"); box.replaceChildren();
+  st.hidden = state.mode!=="flags"; if(st.hidden) return;
+  const s=state.session;
+  if(!FL){ box.append(el("div",{className:"sub"},flagsErr?"Flags didn't load.":"Loading flags…")); return; }
+  if(s && !s.done && s.current){
+    const rv = s.marks && s.marks[s.current]==="reveal";
+    if(state.fdir==="b"){
+      const grid=el("div",{className:"fgrid"});
+      s.opts.forEach((id,i)=>{ const stt=s.optState[id]||(rv&&id===s.current?"right":"");
+        grid.append(el("button",{className:"fopt "+stt,"aria-label":"Flag option "+(i+1),disabled:stt==="wrong"||s.locked,on:{click:()=>answerMC(id)}}, flagImg(id))); });
+      box.append(grid);
+    } else box.append(flagImg(s.current,"single"));
+  }
+  layoutStage();
+}
 function render(revealed){
   const P=$("#card"); P.replaceChildren();
-  const s=state.session, R=REG[state.region].name;
+  const s=state.session, R=REG[state.region].name, fl=state.mode==="flags";
+  P.classList.toggle("tall", state.mode==="quiz"||fl);
+  document.querySelector(".tools").hidden=fl;
   if(state.mode==="study"){
+    $("#stage").hidden=true;
     P.append(el("div",{className:"cardtop"}, el("div",{className:"eyebrow"},"Study · "+R), labelSeg()));
     if(state.sel){
       const id=state.sel, p=rec(id), d=el("span",{className:"dot"}); d.style.background=`var(--c-${C[id].r})`;
@@ -504,48 +639,67 @@ function render(revealed){
         el("div",{className:"row"}, el("span",{className:"tag "+(stat==="mastered"?"good":"")}, stat==="new"?"Not tried":stat),
           p.w>=TROUBLE_MIN?el("span",{className:"tag warn"},"Trouble spot"):null, el("span",{className:"sub"},prog[id]?`Right ${p.r} · missed ${p.w}`:"Not quizzed yet")),
         NOTES[id]?el("div",{className:"sub"},NOTES[id]):null);
-    } else P.append(el("div",{className:"title"},"Tap a country"), el("div",{className:"sub"},"Brighter colour means better known. Zoom in for small countries. Quiz yourself with Find it and Name it."));
+    } else P.append(el("div",{className:"title"},"Tap a country"), el("div",{className:"sub"},"Brighter colour means better known. Zoom in for small countries. Quiz yourself with Find it, Name it, Quiz and Flags."));
     return;
   }
-  const modeName = state.mode==="find"?"Find it":"Name it";
+  const modeName = MODE_NAME[state.mode];
+  if(fl && !FL){
+    P.append(el("div",{className:"cardtop"}, el("div",{className:"eyebrow"},"Flags · "+R)));
+    if(flagsErr) P.append(el("div",{className:"title"},"Flags didn't load"), el("div",{className:"row"}, el("button",{className:"btn primary",on:{click:()=>setMode("flags")}},"Try again")));
+    else P.append(el("div",{className:"title"},"Loading flags…"));
+    renderStage(); return;
+  }
   if(!s || s.done){
-    P.append(el("div",{className:"cardtop"}, el("div",{className:"eyebrow"}, modeName+" · "+R), scopePill()));
+    P.append(el("div",{className:"cardtop"}, el("div",{className:"eyebrow"}, modeName+" · "+R), pills()));
     if(s) { const pct=s.total?Math.round(s.firstTry/s.total*100):0;
       P.append(el("div",{className:"title"},`${s.firstTry} of ${s.total} first time · ${pct}%`));
       if(s.misses.length){ const ms=el("div",{className:"chips"}); s.misses.forEach(id=>ms.append(el("span",{},C[id].n))); P.append(el("div",{className:"sub"},"Missed (added to your audit):"),ms); }
       P.append(el("div",{className:"row"}, el("button",{className:"btn primary",on:{click:startSession}},"Go again"), el("button",{className:"btn",on:{click:openSheet}},"Open audit")));
     }
-    return;
+    renderStage(); return;
   }
   P.append(el("div",{className:"cardtop"},
-    el("div",{className:"eyebrow"}, `${modeName} · ${Math.min(s.answered+1,s.total)} of ${s.total} · ${s.firstTry} first time${s.retry.has(s.current)?" · retry":""}`), scopePill()));
+    el("div",{className:"eyebrow"}, `${modeName} · ${Math.min(s.answered+1,s.total)} of ${s.total} · ${s.firstTry} first time${s.retry.has(s.current)?" · retry":""}`), pills()));
+  const nm=C[s.current].n;
   if(state.mode==="find"){
-    P.append(el("div",{className:"title"}, (revealed?"Here's ":"Where is ")+C[s.current].n+(revealed?"":"?")));
+    P.append(el("div",{className:"title"}, (revealed?"Here's ":"Where is ")+nm+(revealed?"":"?")));
     const row=el("div",{className:"row"});
     if(revealed){ row.append(el("button",{className:"btn primary",id:"nextBtn",on:{click:next}},"Next")); }
     else row.append(el("span",{className:"sub"}, s.tries?`${3-s.tries} tries left`:"Click it on the map"), el("button",{className:"btn",on:{click:reveal}},"Show me"));
     P.append(row);
     if(revealed) setTimeout(()=>$("#nextBtn")?.focus(),0);
-  } else if(revealed){
-    P.append(el("div",{className:"title"},"It's "+C[s.current].n), el("div",{className:"row"}, el("button",{className:"btn primary",id:"nextBtn",on:{click:next}},"Next")));
-    setTimeout(()=>$("#nextBtn")?.focus(),0);
+  } else if(state.mode==="name"){
+    if(revealed) P.append(el("div",{className:"title"},"It's "+nm), nextRow());
+    else P.append(typeForm(s,"Name the white country"), el("div",{className:"sub"}, s.tries?`${3-s.tries} tries left`:"Spelling slips are allowed"));
+  } else if(state.mode==="quiz"){
+    if(revealed) P.append(el("div",{className:"title"},"It's "+nm), nextRow());
+    else P.append(el("div",{className:"title"},"Which country is highlighted?"), optionsGrid(s));
   } else {
-    const inp=el("input",{id:"answer",type:"text",autocomplete:"off",autocapitalize:"words",spellcheck:false,placeholder:"Name the white country",enterKeyHint:"go"});
-    P.append(el("form",{className:"row",on:{submit:e=>{e.preventDefault(); if(!s.locked) checkName(inp.value);}}}, inp,
-      el("button",{className:"btn primary",type:"submit"},"Check"), el("button",{className:"btn",type:"button",on:{click:reveal}},"Show me")),
-      el("div",{className:"sub"}, s.tries?`${3-s.tries} tries left`:"Spelling slips are allowed"));
-    setTimeout(()=>inp.focus({preventScroll:true}),0);
+    if(revealed) P.append(el("div",{className:"title"}, state.fdir==="b"?"That's the flag of "+nm:"It's "+nm), nextRow());
+    else if(state.fdir==="a") P.append(el("div",{className:"title"},"Whose flag is this?"), optionsGrid(s));
+    else if(state.fdir==="b") P.append(el("div",{className:"title"},"Which flag is "+nm+"?"), el("div",{className:"sub"},"Tap a flag. Keys 1 to 4 work too."));
+    else P.append(el("div",{className:"title"},"Whose flag is this?"), typeForm(s,"Name the country"), el("div",{className:"sub"}, s.tries?`${3-s.tries} tries left`:"Spelling slips are allowed"));
   }
+  renderStage();
 }
 document.addEventListener("keydown", e=>{
   if(e.key==="Escape" && !$("#sheet").hidden){ closeSheet(); return; }
-  if(e.key==="Enter" && document.activeElement?.id!=="answer" && $("#sheet").hidden && $("#nextBtn")){ e.preventDefault(); next(); }
+  if(!$("#sheet").hidden) return;
+  const typing=document.activeElement?.id==="answer";
+  if(e.key==="Enter" && !typing && $("#nextBtn")){ e.preventDefault(); next(); return; }
+  if(!typing && /^[1-4]$/.test(e.key)){ const s=state.session; if(s && !s.done && !s.locked && s.opts?.length){ const id=s.opts[+e.key-1]; if(id) answerMC(id); } }
 });
 function setMode(m){
-  state.mode=m; state.sel=null;
+  state.mode=m; state.sel=null; state.session=null;
   document.querySelectorAll("#dock [data-mode]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.mode===m)));
-  svg.transition().duration(dur(300)).call(zoom.transform,d3.zoomIdentity);
-  if(m==="study"){ state.session=null; applyClasses(); restyleForZoom(); render(); } else startSession();
+  $("#card").classList.toggle("tall", m==="quiz"||m==="flags");
+  renderRegions();
+  if(m!=="flags") draw(); // refit the map for this mode's card height
+  if(m==="study"){ applyClasses(); restyleForZoom(); render(); }
+  else if(m==="flags"){
+    if(FL) startSession();
+    else { render(); loadFlags().then(()=>{ if(state.mode==="flags") (FL?startSession():render()); }); }
+  } else startSession();
 }
 $("#dock").addEventListener("click", e=>{ const m=e.target.closest("[data-mode]")?.dataset.mode; if(m) setMode(m); });
 $("#auditBtn").addEventListener("click", ()=> $("#sheet").hidden ? openSheet() : closeSheet());
@@ -555,17 +709,12 @@ function openSheet(){ $("#sheet").hidden=false; $("#auditBtn").setAttribute("ari
 function closeSheet(){ $("#sheet").hidden=true; $("#auditBtn").setAttribute("aria-pressed","false"); }
 function showOnMap(id){
   closeSheet(); state.region=C[id].r; keep("region",state.region);
-  state.mode="study"; state.session=null; state.sel=id;
-  document.querySelectorAll("#dock [data-mode]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.mode==="study")));
-  draw(); render(); renderRegions(); setTimeout(()=>zoomTo(id,5),50);
+  setMode("study"); state.sel=id; applyClasses(); restyleForZoom(); render(); setTimeout(()=>zoomTo(id,5),50);
 }
-function startTroubleDrill(){
-  closeSheet(); state.region="wd"; keep("region","wd"); state.scope="trouble"; state.sel=null;
-  draw(); renderRegions(); setMode("find");
-}
+function startDrill(mode){ closeSheet(); state.region="wd"; keep("region","wd"); state.scope="trouble"; setMode(mode); }
 
 // ---------- backup: export / copy / import ----------
-function exportJSON(){ return JSON.stringify({app:"atlas-drill",v:1,saved:Date.now(),c:prog,l:log}); }
+function exportJSON(){ return JSON.stringify({app:"atlas-drill",v:2,saved:Date.now(),c:prog,l:log,f:fprog}); }
 function importJSON(text){
   let o; try{ o=JSON.parse(text); }catch(e){ throw new Error("That isn't a valid backup file."); }
   if(!o || o.app!=="atlas-drill" || typeof o.c!=="object" || o.c===null) throw new Error("That isn't an Atlas Drill backup.");
@@ -573,6 +722,7 @@ function importJSON(text){
   for(const k in o.c){ const v=o.c[k]; if(!C[k]||typeof v!=="object"||!v) continue; if(!prog[k]||(v.t||0)>(prog[k].t||0)){ prog[k]=v; n++; } }
   const seen=new Set();
   log=[...(Array.isArray(o.l)?o.l:[]),...log].filter(e=>Array.isArray(e)&&C[e[0]]).filter(e=>{const k=e[0]+"|"+e[1]; if(seen.has(k)) return false; seen.add(k); return true;}).sort((a,b)=>b[1]-a[1]).slice(0,300);
+  if(o.f && typeof o.f==="object") for(const k in o.f){ const v=o.f[k]; if(!C[k]||typeof v!=="object"||!v) continue; if(!fprog[k]||(v.t||0)>(fprog[k].t||0)){ fprog[k]=v; n++; } }
   scheduleSave(); refreshAll(); return n;
 }
 let ioNote="Progress is saved on this device. Export a backup to keep it safe or move it to another device.";
@@ -592,44 +742,50 @@ function backupSection(){
 }
 function renderSheet(){
   const S=$("#sheet"); S.replaceChildren();
-  const known=Object.keys(prog).filter(id=>C[id]);
-  const totalMiss=known.reduce((a,id)=>a+(prog[id].w||0),0);
-  const everMissed=known.filter(id=>(prog[id].w||0)>0).length;
-  const trouble=troubleIds(), mastered=known.filter(id=>status(id)==="mastered").length;
+  const fl=state.auditTab==="flags", st=fl?fprog:prog;
+  const known=Object.keys(st).filter(id=>C[id]);
+  const totalMiss=known.reduce((a,id)=>a+(st[id].w||0),0);
+  const everMissed=known.filter(id=>(st[id].w||0)>0).length;
+  const trouble=troubleIds(st), mastered=known.filter(id=>status(id,st)==="mastered").length;
   const stat=(n,l)=>el("div",{className:"stat"}, el("b",{},String(n)), el("span",{},l));
   const body=el("div",{className:"sheet-body"});
+  const tabs=el("div",{className:"seg",role:"group","aria-label":"Audit"});
+  [["map","Map"],["flags","Flags"]].forEach(([v,t])=>tabs.append(el("button",{"aria-pressed":String(state.auditTab===v),on:{click:()=>{state.auditTab=v;renderSheet();}}},`${t} (${troubleIds(v==="flags"?fprog:prog).length})`)));
+  body.append(el("div",{className:"row"},tabs));
   body.append(el("div",{className:"stats"}, stat(totalMiss,"Total misses"), stat(everMissed,"Countries missed"), stat(trouble.length,`Trouble spots (${TROUBLE_MIN}+ misses)`), stat(mastered,"Mastered")));
 
   const tl=el("div",{className:"list"});
   if(!trouble.length) tl.append(el("div",{className:"empty"}, `Nothing here yet. A country appears when you miss it ${TROUBLE_MIN} or more times. Each question counts as one miss, however many wrong guesses it took.`));
   trouble.forEach(id=>{
-    const p=rec(id), d=el("span",{className:"dot"}); d.style.background=`var(--c-${C[id].r})`;
+    const p=rec(id,st), d=el("span",{className:"dot"}); d.style.background=`var(--c-${C[id].r})`;
     const conf=Object.entries(p.x).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([g,n])=>`${nameOf(g)} ×${n}`).join(", ");
-    const modes=[p.wf?`Find ${p.wf}`:"",p.wn?`Name ${p.wn}`:""].filter(Boolean).join(" · ");
-    tl.append(el("button",{className:"ri",on:{click:()=>showOnMap(id)}}, d,
+    const modes=fl?"":[p.wf?`Find ${p.wf}`:"",p.wn?`Name ${p.wn}`:"",p.wq?`Quiz ${p.wq}`:""].filter(Boolean).join(" · ");
+    tl.append(el("button",{className:"ri",on:{click:()=>fl?startDrill("flags"):showOnMap(id)}}, d,
       el("div",{className:"ri-main"},
-        el("div",{className:"ri-name"}, C[id].n, status(id)==="mastered"?el("span",{className:"tag good"},"recovered"):null),
+        el("div",{className:"ri-name"}, C[id].n, status(id,st)==="mastered"?el("span",{className:"tag good"},"recovered"):null),
         el("div",{className:"ri-sub"}, [REG[C[id].r].name, modes, "last missed "+ago(p.lm)].filter(Boolean).join(" · ")),
-        conf?el("div",{className:"ri-sub"},"Mixed up with "+conf):null),
+        conf?el("div",{className:"ri-sub"},(fl?"Mixed up with ":"Mixed up with ")+conf):null),
       el("div",{className:"count"},"×"+p.w)));
   });
-  body.append(el("section",{}, el("div",{className:"sec-head"}, el("h3",{},"Trouble list"),
-    el("button",{className:"btn primary",disabled:!trouble.length,on:{click:startTroubleDrill}},"Drill these")), tl));
+  body.append(el("section",{}, el("div",{className:"sec-head"}, el("h3",{},fl?"Flag trouble list":"Trouble list"),
+    el("button",{className:"btn primary",disabled:!trouble.length,on:{click:()=>startDrill(fl?"flags":"find")}},"Drill these")), tl));
 
-  const lg=el("div",{});
-  const recent=log.filter(e=>C[e[0]]).slice(0,15);
-  if(!recent.length) lg.append(el("div",{className:"empty"},"Your misses will be logged here with what you chose instead."));
-  recent.forEach(([id,t,m,g])=>{
-    let what="";
-    if(g){ what = String(g).startsWith("~") ? `typed "${String(g).slice(1)}"` : (m==="f"?"clicked ":"typed ")+nameOf(g); }
-    lg.append(el("div",{className:"lg"}, el("span",{}, [C[id].n, m==="f"?"Find it":"Name it", what].filter(Boolean).join(" · ")), el("span",{},ago(t))));
-  });
-  body.append(el("section",{}, el("div",{className:"sec-head"}, el("h3",{},"Recent misses")), lg));
+  if(!fl){
+    const lg=el("div",{});
+    const recent=log.filter(e=>C[e[0]]).slice(0,15);
+    if(!recent.length) lg.append(el("div",{className:"empty"},"Your misses will be logged here with what you chose instead."));
+    recent.forEach(([id,t,m,g])=>{
+      let what="";
+      if(g){ what = String(g).startsWith("~") ? `typed "${String(g).slice(1)}"` : ({f:"clicked ",n:"typed ",q:"chose "}[m]||"")+nameOf(g); }
+      lg.append(el("div",{className:"lg"}, el("span",{}, [C[id].n, {f:"Find it",n:"Name it",q:"Quiz"}[m]||"", what].filter(Boolean).join(" · ")), el("span",{},ago(t))));
+    });
+    body.append(el("section",{}, el("div",{className:"sec-head"}, el("h3",{},"Recent misses")), lg));
+  }
   body.append(backupSection());
   S.append(el("div",{className:"sheet-head"}, el("h2",{id:"sheetTitle"},"Audit"), el("button",{className:"x",id:"sheetClose","aria-label":"Close audit",on:{click:closeSheet}},"×")), body);
 }
 function refreshAll(){ renderRegions(); applyClasses(); restyleForZoom(); if(state.mode==="study"||!state.session||state.session.done) render(); if(!$("#sheet").hidden) renderSheet(); }
-let rt; new ResizeObserver(()=>{ clearTimeout(rt); rt=setTimeout(()=>{ const r=wrap.getBoundingClientRect(); if(Math.abs(r.width-W)>2||Math.abs(r.height-H)>2) draw(); },150); }).observe(wrap);
+let rt; new ResizeObserver(()=>{ clearTimeout(rt); rt=setTimeout(()=>{ const r=wrap.getBoundingClientRect(); if(Math.abs(r.width-W)>2||Math.abs(r.height-H)>2) draw(); layoutStage(); },150); }).observe(wrap);
 renderRegions(); render(); draw();
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 })();

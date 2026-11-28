@@ -1,6 +1,6 @@
 # Atlas Drill
 
-Learn the 193 UN member countries by region. Study labelled maps, quiz yourself with labels removed (Find it, Name it), and review the countries you keep missing in the Audit.
+Learn the 193 UN member countries by region. Study labelled maps, quiz yourself with labels removed (Find it, Name it, multiple-choice Quiz), play the Flags game, and review the countries and flags you keep missing in the Audit.
 
 Works offline once opened. Progress is saved on your device only; use Audit > Backup to export, copy or import it.
 
@@ -21,4 +21,4 @@ Edit the files, then change `VERSION` in `sw.js` (for example to `atlas-drill-v2
 
 ## Credits
 
-Map data: Natural Earth via the `world-atlas` package (public domain). Libraries: d3 (ISC), topojson-client (ISC). Fonts: Barlow Condensed and Inter (SIL Open Font License, see `fonts/`).
+Map data: Natural Earth via the `world-atlas` package (public domain). Flags: `flag-icons` by Panayiotis Lipiridis (MIT, see `LICENSE-flag-icons.txt`). Libraries: d3 (ISC), topojson-client (ISC). Fonts: Barlow Condensed and Inter (SIL Open Font License, see `fonts/`).

@@ -1,8 +1,8 @@
 // Atlas Drill service worker: cache the whole app on first visit so it works offline.
 // Bump VERSION whenever any file changes so phones pick up the update.
-const VERSION = "atlas-drill-v1";
+const VERSION = "atlas-drill-v2";
 const FILES = [
-  "./", "index.html", "world.json", "countries.json", "manifest.webmanifest",
+  "./", "index.html", "world.json", "countries.json", "flags.json", "manifest.webmanifest",
   "vendor/d3.min.js", "vendor/topojson-client.min.js",
   "fonts/fonts.css",
   "fonts/barlow-condensed-latin-500-normal.woff2", "fonts/barlow-condensed-latin-600-normal.woff2", "fonts/barlow-condensed-latin-700-normal.woff2",
